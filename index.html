@@ -61,7 +61,35 @@
     const k = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']);
     return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64(pack.iv) }, k, b64(pack.ct))));
   }
-  function start(d) {
+  // Pictures come in 64 packs. The worker (sw.js) hands out pic/... from them. Without a worker the page unpacks them itself.
+  const NP = 64;
+  function unpack(b) {
+    const n = new DataView(b).getUint32(0, true), ix = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n)));
+    return Object.entries(ix).map(([h, [o, z]]) => ['pic/' + h + '.webp', new Blob([new Uint8Array(b, 4 + n + o, z)], { type: 'image/webp' })]);
+  }
+  async function served() {
+    if (!navigator.serviceWorker || !window.caches) return false;
+    worker().catch(() => {});
+    for (let i = 0; i < 40; i++) { // up to 10 s: the first visit has to install the worker
+      if (navigator.serviceWorker.controller) try { if (await (await limit(fetch('pic/ok', { cache: 'no-store' }), 3000)).text() === 'c109') return true; } catch (e) {}
+      await new Promise(ok => setTimeout(ok, 250));
+    }
+    return false;
+  }
+  async function blobs(d) {
+    const map = {}, todo = [...Array(NP).keys()]; let n = 0, bad = 0;
+    const show = () => { $('lockMsg').textContent = `กำลังโหลดรูป ${n}/${NP}`; }; show();
+    await Promise.all([0, 1, 2, 3, 4, 5].map(async () => { while (todo.length) {
+      const f = 'p' + String(todo.shift()).padStart(2, '0') + '.bin';
+      for (let k = 0; ; k++) try { const q = await limit(fetch(f, { cache: 'no-cache' }), 40000); if (!q.ok) throw 0; for (const [u, b] of unpack(await q.arrayBuffer())) map[u] = URL.createObjectURL(b); break; } catch (e) { if (k > 1) { bad++; break; } }
+      n++; show();
+    } }));
+    const walk = o => typeof o === 'string' ? (map[o] || o) : Array.isArray(o) ? o.map(walk) : o && typeof o === 'object' ? Object.fromEntries(Object.entries(o).map(([k, v]) => [k, walk(v)])) : o;
+    d.img = walk(d.img); return bad;
+  }
+  async function start(d) {
+    $('lockMsg').textContent = 'กำลังเปิดแผนที่...'; $('lockPass').hidden = $('lockGo').hidden = true;
+    if (!await served()) await blobs(d);
     version = pack.v; pack = null; $('lock').remove();
     const css = document.createElement('style'); css.textContent = d.css; document.head.appendChild(css);
     document.body.insertAdjacentHTML('afterbegin', d.html);
@@ -77,7 +105,7 @@
     try { raw = await rawKey($('lockPass').value); d = await open(raw); } catch (err) {}
     $('lockGo').disabled = false; $('lockGo').textContent = 'เปิดแผนที่';
     if (!d) { $('lockErr').textContent = 'รหัสไม่ถูก ลองดูตัวอักษรอีกที'; return; }
-    store.set(to64(raw)); $('lockPass').blur(); start(d);
+    store.set(to64(raw)); $('lockPass').blur(); await start(d);
   });
 
   // After unlock: keep every picture on the phone, and look for newer data when the page comes back to the front.
@@ -105,7 +133,7 @@
         const have = new Set((await c.keys()).map(r => r.url)), want = files.map(f => base + f), todo = want.filter(u => !have.has(u));
         let n = want.length - todo.length, bad = 0;
         const show = () => say(`กำลังเก็บรูปไว้ใช้ตอนไม่มีเน็ต ${n}/${want.length} (อย่าเพิ่งปิดหน้านี้)`); show();
-        await Promise.all([0, 1, 2, 3].map(async () => { while (todo.length) { try { await c.add(todo.shift()); n++; show(); } catch (e) { bad++; } } }));
+        await Promise.all([0, 1, 2, 3].map(async () => { while (todo.length) { const u = todo.shift(); try { if (!await c.match(u)) { const q = await fetch(u); if (!q.ok) throw 0; await q.blob(); } n++; show(); } catch (e) { bad++; } } }));
         if (bad) { say(`เก็บรูปได้ ${n}/${want.length} รูป เน็ตอาจหลุด`); again.hidden = false; return; }
         const ok = new Set(want); for (const u of have) if (!ok.has(u)) await c.delete(u);
         say(`พร้อมใช้ออฟไลน์แล้ว (${want.length} รูป)`);
@@ -124,7 +152,7 @@
       const b = document.createElement('button'); b.type = 'button'; b.textContent = 'ลองใหม่'; b.onclick = () => location.reload(); $('lockForm').appendChild(b); return;
     }
     const saved = store.get();
-    if (saved) { try { start(await open(b64(saved))); return; } catch (e) { if (!pack) throw e; store.set(null); } }
+    if (saved) { try { const d = await open(b64(saved)); await start(d); return; } catch (e) { if (e.name !== 'OperationError') throw e; store.set(null); } }
     ask('ใส่รหัสผ่านครั้งเดียว เครื่องนี้จะจำไว้ให้');
   })();
 })();
