@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#070d1a">
+<meta name="format-detection" content="telephone=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="แผนที่ C109">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="description" content="แผนที่เดินงาน (ใช้ภายใน)">
+<title>แผนที่ C109</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" sizes="192x192" href="icon-192.png">
+<style>
+  html { background: #070d1a; color-scheme: dark; overscroll-behavior-y: contain; } body { margin: 0; }
+  .lock { min-height: 100vh; min-height: 100svh; display: grid; place-items: center; padding: 24px; box-sizing: border-box; color: #f1f5f9; font: 16px/1.5 system-ui, -apple-system, "Noto Sans Thai", sans-serif; }
+  .lock form { width: 100%; max-width: 340px; display: grid; gap: 12px; }
+  .lock h1 { margin: 0; font-size: 22px; } .lock p { margin: 0; color: #cbd5e1; }
+  .lock input { font: inherit; font-size: 18px; min-height: 50px; padding: 0 14px; border-radius: 12px; border: 1px solid #64748b; background: #0f172a; color: #fff; width: 100%; box-sizing: border-box; }
+  .lock button { font: inherit; font-weight: 800; min-height: 50px; border: 0; border-radius: 12px; background: #2563eb; color: #fff; }
+  .lock button:disabled { opacity: .6; }
+  .lock .err { color: #fca5a5; min-height: 24px; }
+  .web-note { position: fixed; z-index: 70; left: 10px; right: 10px; top: calc(10px + env(safe-area-inset-top, 0px)); margin: 0 auto; max-width: 420px; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 6px 6px 14px; border-radius: 12px; background: #14532d; border: 1px solid #4ade80; color: #fff; font: 700 14px/1.4 system-ui, -apple-system, "Noto Sans Thai", sans-serif; }
+  .web-note button { font: inherit; min-height: 44px; min-width: 44px; padding: 0 12px; border: 0; border-radius: 9px; background: #fff; color: #14532d; }
+  .web-note[hidden] { display: none; }
+  .web-off { margin: 0; padding: 8px 14px calc(16px + env(safe-area-inset-bottom, 0px)); color: #cbd5e1; font-size: 13px; }
+  .web-off button[hidden] { display: none; }
+  .web-off button { font: inherit; font-weight: 700; min-height: 44px; padding: 0 14px; margin-top: 6px; border-radius: 10px; border: 1px solid #64748b; background: #0f172a; color: #fff; }
+</style>
+</head>
+<body>
+<div class="lock" id="lock"><form id="lockForm">
+  <h1>แผนที่ C109</h1>
+  <p id="lockMsg">กำลังโหลด...</p>
+  <input id="lockPass" type="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" aria-label="รหัสผ่าน" placeholder="รหัสผ่าน" hidden>
+  <button id="lockGo" type="submit" hidden>เปิดแผนที่</button>
+  <div class="err" id="lockErr" role="alert"></div>
+</form></div>
+<script>
+(() => {
+  const $ = id => document.getElementById(id), KEY = 'c109_key', IMG = 'c109-img';
+  const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0)), to64 = u => btoa(String.fromCharCode(...u));
+  const store = { get() { try { return localStorage.getItem(KEY); } catch (e) { return null; } }, set(v) { try { v ? localStorage.setItem(KEY, v) : localStorage.removeItem(KEY); } catch (e) {} } };
+  let pack = null, version = '', install = null, offer = () => {};
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); install = e; offer(); }); // Android: our own install button
+  window.addEventListener('appinstalled', () => { install = null; offer(); });
+  const limit = (p, ms) => Promise.race([p, new Promise((ok, no) => setTimeout(no, ms, new Error('timeout')))]);
+  const load = () => Promise.any([get(), new Promise(ok => setTimeout(ok, 6000)).then(get)]); // a stuck request gets a second try
+  const get = () => limit(fetch('data.json', { cache: 'no-cache' }).then(r => { if (!r.ok) throw new Error('http ' + r.status); return r.json(); }), 25000);
+  const worker = () => navigator.serviceWorker ? navigator.serviceWorker.register('sw.js') : Promise.reject(new Error('no worker'));
+  async function rawKey(pass) {
+    const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(pass.toLowerCase().replace(/[^a-z0-9]/g, '')), 'PBKDF2', false, ['deriveBits']);
+    return new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: b64(pack.salt), iterations: pack.iter }, k, 256));
+  }
+  async function open(raw) {
+    const k = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']);
+    return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64(pack.iv) }, k, b64(pack.ct))));
+  }
+  function start(d) {
+    version = pack.v; pack = null; $('lock').remove();
+    const css = document.createElement('style'); css.textContent = d.css; document.head.appendChild(css);
+    document.body.insertAdjacentHTML('afterbegin', d.html);
+    window.C109_IMG = d.img;
+    const js = document.createElement('script'); js.textContent = d.js; document.body.appendChild(js);
+    extras(d.files);
+  }
+  function ask(msg) { $('lockMsg').textContent = msg; $('lockPass').hidden = $('lockGo').hidden = false; }
+  $('lockForm').addEventListener('submit', async e => {
+    e.preventDefault(); if (!pack || $('lockGo').disabled) return;
+    $('lockGo').disabled = true; $('lockGo').textContent = 'กำลังเปิด...'; $('lockErr').textContent = '';
+    let d = null, raw = null;
+    try { raw = await rawKey($('lockPass').value); d = await open(raw); } catch (err) {}
+    $('lockGo').disabled = false; $('lockGo').textContent = 'เปิดแผนที่';
+    if (!d) { $('lockErr').textContent = 'รหัสไม่ถูก ลองดูตัวอักษรอีกที'; return; }
+    store.set(to64(raw)); $('lockPass').blur(); start(d);
+  });
+
+  // After unlock: keep every picture on the phone, and look for newer data when the page comes back to the front.
+  function extras(files) {
+    const note = document.createElement('div'); note.className = 'web-note'; note.hidden = true; note.setAttribute('role', 'status');
+    note.innerHTML = '<span>มีข้อมูลใหม่จากชีท</span><button type="button">โหลดเลย</button>';
+    note.querySelector('button').onclick = () => location.reload(); document.body.appendChild(note);
+    let last = Date.now();
+    const look = async () => { if (document.hidden || Date.now() - last < 60000) return; last = Date.now(); try { const p = await load(); if (p.v !== version) note.hidden = false; } catch (e) {} };
+    document.addEventListener('visibilitychange', look); setInterval(look, 300000);
+
+    const off = document.createElement('div'); off.className = 'web-off';
+    off.innerHTML = '<div role="status"></div><button type="button" hidden>โหลดรูปที่เหลืออีกครั้ง</button>';
+    (document.querySelector('.app') || document.body).appendChild(off);
+    const add = document.createElement('button'); add.type = 'button'; add.textContent = 'ติดตั้งแผนที่เป็นแอปในเครื่องนี้'; off.insertBefore(add, off.lastChild);
+    offer = () => { add.hidden = !install; }; offer();
+    add.onclick = async () => { const p = install; install = null; try { await p.prompt(); } catch (e) {} offer(); };
+    const say = t => { off.firstChild.textContent = t; }, again = off.lastChild;
+    const keep = async () => {
+      if (!window.caches || !navigator.serviceWorker) { say('เบราว์เซอร์นี้เก็บแผนที่ไว้ใช้ออฟไลน์ไม่ได้ ต้องมีเน็ตตอนเปิด'); return; }
+      again.hidden = true;
+      try {
+        await worker(); await limit(navigator.serviceWorker.ready, 20000);
+        const c = await caches.open(IMG), base = new URL('.', location.href).href;
+        const have = new Set((await c.keys()).map(r => r.url)), want = files.map(f => base + f), todo = want.filter(u => !have.has(u));
+        let n = want.length - todo.length, bad = 0;
+        const show = () => say(`กำลังเก็บรูปไว้ใช้ตอนไม่มีเน็ต ${n}/${want.length} (อย่าเพิ่งปิดหน้านี้)`); show();
+        await Promise.all([0, 1, 2, 3].map(async () => { while (todo.length) { try { await c.add(todo.shift()); n++; show(); } catch (e) { bad++; } } }));
+        if (bad) { say(`เก็บรูปได้ ${n}/${want.length} รูป เน็ตอาจหลุด`); again.hidden = false; return; }
+        const ok = new Set(want); for (const u of have) if (!ok.has(u)) await c.delete(u);
+        say(`พร้อมใช้ออฟไลน์แล้ว (${want.length} รูป)`);
+      } catch (e) { say('เก็บไว้ใช้ออฟไลน์ไม่สำเร็จ'); again.hidden = false; }
+    };
+    again.onclick = keep;
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+    setTimeout(keep, 2500); // the first screen gets the network first
+  }
+
+  (async () => {
+    if (!window.crypto || !crypto.subtle) { $('lockMsg').textContent = 'ต้องเปิดผ่านลิงก์ที่ขึ้นต้นด้วย https:// เท่านั้น'; return; }
+    worker().catch(() => {});
+    try { pack = await load(); } catch (e) {
+      $('lockMsg').textContent = 'โหลดข้อมูลไม่ได้ เช็กเน็ตแล้วลองใหม่';
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = 'ลองใหม่'; b.onclick = () => location.reload(); $('lockForm').appendChild(b); return;
+    }
+    const saved = store.get();
+    if (saved) { try { start(await open(b64(saved))); return; } catch (e) { if (!pack) throw e; store.set(null); } }
+    ask('ใส่รหัสผ่านครั้งเดียว เครื่องนี้จะจำไว้ให้');
+  })();
+})();
+</script>
+</body>
+</html>
